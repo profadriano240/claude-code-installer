@@ -1,91 +1,75 @@
 # claude-code-installer
 
-Repositório **público**, sem nenhum dado pessoal — só a lógica para deixar uma instalação
-nova do Debian 13 configurada exatamente como a máquina pessoal do Adriano está hoje
-(pacotes, Claude Code, configs de sistema, GNOME, dotfiles), a partir do pendrive de
-instalação oficial (sem modificar a ISO).
+Repositório **público**, sem nenhum dado pessoal sensível — só a lógica para deixar uma
+instalação nova do Debian 13 configurada exatamente como a máquina pessoal do Adriano está
+hoje (pacotes, Claude Code, configs de sistema, GNOME, dotfiles, leitura de respostas em voz
+alta).
 
 A configuração pessoal (memória, `settings.json`, pacotes) vive à parte, no repositório
-privado [`claude-code-setup`](https://github.com/profadriano240/claude-code-setup) —
-este repositório aqui nunca tem acesso a ele além do que for passado via token de boot
-(veja abaixo).
+[`claude-code-setup`](https://github.com/profadriano240/claude-code-setup) — também público,
+mas sem credenciais/tokens (só preferências e memória de longo prazo, em texto puro).
 
-## Como funciona
+## Duas formas de usar
 
-1. Você grava a **ISO oficial e não modificada** do Debian 13 num pendrive (`dd`, Etcher,
-   Rufus — como sempre).
-2. Ao dar boot no pendrive, na tela de boot do instalador, edita a linha de comando
-   (`Tab` no syslinux/isolinux clássico, ou `e` no GRUB) e acrescenta:
+### 1. ISO pronta (recomendado — zero configuração no boot)
 
-   ```
-   url=https://raw.githubusercontent.com/profadriano240/claude-code-installer/master/preseed.cfg ccs_token=SEU_TOKEN_AQUI
-   ```
+Baixe a ISO já remasterizada na [página de Releases](https://github.com/profadriano240/claude-code-installer/releases)
+deste repositório e grave num pendrive (`dd`, Etcher, Rufus — como sempre). É a ISO oficial
+do Debian 13, sem nenhuma modificação de particionamento/idioma/usuário — só o boot padrão
+já vem com o `late_command` selecionado, sem precisar editar nada na tela de boot.
 
-   Isso faz o instalador buscar `preseed.cfg` deste repositório. Esse arquivo **não
-   automatiza nada da instalação em si** — partição de disco, usuário, idioma, tudo
-   continua manual, exatamente como uma instalação normal do Debian. Ele só registra um
-   `late_command`, que roda no fim, já dentro do sistema novo (via `in-target`).
-3. Você segue a instalação normalmente (particionamento, criação do seu usuário, etc.).
-4. Perto do fim, antes do primeiro reboot, aparece no terminal (tty1):
-   `Instalar o Claude Code agora? [S/n]` (20s de espera, padrão sim). Se aceitar, e um
-   `ccs_token` foi passado:
-   - clona o repositório privado `claude-code-setup`;
-   - configura o repositório apt do VS Code e reinstala **todos** os pacotes de
-     `packages/apt-manual.txt` (mais `tlp` e `alsa-utils`, que ficam marcados como
-     automáticos);
-   - restaura `system/zramswap` e `system/20auto-upgrades`, e habilita os serviços
-     (`tlp`, `unattended-upgrades`, `zramswap`);
-   - restaura os dotfiles (`.bashrc`, `.gitconfig`, `.profile`);
-   - agenda a restauração das configurações do GNOME (`dconf`) para o primeiro login
-     gráfico — não dá pra aplicar isso ainda dentro do `late_command` porque não existe
-     sessão gráfica/dbus num chroot; um item de autostart cuida disso uma única vez e
-     se autodestrói depois;
-   - instala o Claude Code (instalador oficial) e restaura `settings.json`,
-     `known_marketplaces.json`, a memória de longo prazo e todos os hooks (inclusive o
-     de auto-sync e o de leitura de respostas em voz alta);
-   - reinstala os pacotes pipx de `packages/pipx-list.txt` (ex.: `piper-tts`) e baixa o
-     modelo de voz pt_BR, deixando a leitura de respostas em voz alta já funcionando no
-     primeiro login.
-5. No primeiro login, `claude` → `/login` (a parte de autenticação continua manual, por
-   segurança). Se você aceitou o prompt do GNOME/GDM, as configurações do desktop se
-   aplicam sozinhas nesse primeiro login.
+Ao dar boot: siga a instalação normalmente (particionamento, criação de usuário, senha,
+etc. — tudo manual, como sempre). Perto do fim, automaticamente (sem perguntar nada):
+- clona o repositório público `claude-code-setup`;
+- configura o repositório apt do VS Code e reinstala **todos** os pacotes de
+  `packages/apt-manual.txt` (mais `tlp` e `alsa-utils`, que ficam marcados como automáticos);
+- restaura `system/zramswap` e `system/20auto-upgrades`, e habilita os serviços (`tlp`,
+  `unattended-upgrades`, `zramswap`);
+- restaura os dotfiles (`.bashrc`, `.gitconfig`, `.profile`);
+- agenda a restauração das configurações do GNOME (`dconf`) para o primeiro login gráfico —
+  não dá pra aplicar isso ainda dentro do `late_command` porque não existe sessão
+  gráfica/dbus num chroot; um item de autostart cuida disso uma única vez e se autodestrói
+  depois;
+- instala o Claude Code (instalador oficial) e restaura `settings.json`,
+  `known_marketplaces.json`, a memória de longo prazo e todos os hooks (inclusive o de
+  auto-sync e o de leitura de respostas em voz alta);
+- reinstala os pacotes pipx de `packages/pipx-list.txt` (ex.: `piper-tts`) e baixa o modelo
+  de voz pt_BR, deixando a leitura de respostas em voz alta já funcionando no primeiro login.
 
-Sem `ccs_token`, o fluxo acima ainda funciona — só que instala apenas o binário do
-Claude Code, sem nenhuma configuração pessoal (pacotes, sistema, desktop) — você faria
-o `restore.sh` manual depois, do jeito que já existia antes.
+No primeiro login: `claude` → `/login` (a autenticação continua manual, por segurança).
+Gere uma nova chave SSH se precisar. Se a máquina tem sessão gráfica GNOME, as configurações
+de desktop se aplicam sozinhas nesse primeiro login.
 
-## Gerando o `ccs_token` (leia antes de usar)
+**Como a ISO remasterizada é gerada** (para reproduzir ou auditar): ver `iso-build/README.md`
+neste repositório.
 
-O token é lido **só** do parâmetro de boot (`/proc/cmdline`) — nunca é salvo em nenhum
-arquivo, repositório ou `.git/config` (o script troca a URL do remote assim que clona).
-Ainda assim, ele passa pela linha de comando do kernel, que pode ficar registrada em
-`/var/log/installer/syslog` do sistema novo ou no buffer do `dmesg` — o script tenta
-higienizar isso automaticamente, mas trate como best-effort, não garantia.
+### 2. ISO oficial não modificada (manual)
 
-Por isso:
+Se preferir não confiar numa ISO de terceiros, use a ISO oficial do Debian 13 direto do
+site do Debian e, na tela de boot do instalador, edite a linha de comando (`Tab` no
+syslinux/isolinux clássico, ou `e` no GRUB) acrescentando:
 
-1. Gere um **fine-grained personal access token** em
-   github.com → Settings → Developer settings → Fine-grained tokens:
-   - **Repository access**: só `claude-code-setup` (nenhum outro repo).
-   - **Permissions**: `Contents` → **Read-only**. Nada mais.
-   - **Expiration**: o mais curto que o GitHub permitir (7 dias, por exemplo) — você só
-     precisa dele durante a instalação.
-2. Use o token no parâmetro de boot na hora da instalação.
-3. **Revogue o token manualmente logo depois** (mesma tela do GitHub), mesmo com a
-   expiração curta configurada.
+```
+url=https://raw.githubusercontent.com/profadriano240/claude-code-installer/master/preseed.cfg
+```
+
+O resto do comportamento é idêntico ao da ISO pronta.
 
 ## Observações
 
-- A reinstalação de todos os pacotes de `packages/apt-manual.txt` pode demorar bastante
-  em hardware modesto — é um `late_command` "silencioso" (só aparece uma linha de log),
-  não trave achando que travou.
-- Precisa de rede funcionando no fim da instalação (mesma rede já usada para baixar
-  pacotes durante o netinst).
-- Não testado ainda num boot real — só validação de sintaxe dos scripts. Recomendado
-  testar numa VM antes de gravar num pendrive de verdade.
+- A reinstalação de todos os pacotes de `packages/apt-manual.txt` pode demorar bastante em
+  hardware modesto — é um `late_command` "silencioso" (só aparece uma linha de log por
+  etapa), não trave achando que travou.
+- Precisa de rede funcionando no fim da instalação (mesma rede já usada para baixar pacotes
+  durante o netinst).
+- `claude-code-setup` não tem credenciais nem segredos, mas expõe publicamente memória de
+  longo prazo e preferências pessoais do Adriano — decisão consciente, feita para permitir
+  a instalação 100% automática sem token.
 
 ## Conteúdo
 
 - `preseed.cfg` — registra o `late_command`; não mexe em mais nada da instalação.
 - `late-command.sh` — roda dentro do sistema novo (via `in-target`) no fim da instalação:
-  Claude Code + (com token) pacotes, configs de sistema, dotfiles e GNOME.
+  Claude Code + pacotes, configs de sistema, dotfiles, GNOME e leitura de respostas em voz
+  alta.
+- `iso-build/` — scripts para gerar a ISO remasterizada publicada nas Releases.

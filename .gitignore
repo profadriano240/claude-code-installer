@@ -1,0 +1,3 @@
+# ISOs baixadas/remasterizadas: publicadas via GitHub Releases, não versionadas no git
+iso-build/*.iso
+iso-build/extracted/
