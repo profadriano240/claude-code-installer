@@ -1,8 +1,9 @@
 # claude-code-installer
 
-Repositório **público**, sem nenhum dado pessoal — só a lógica para instalar o
-[Claude Code](https://claude.com/claude-code) automaticamente junto com uma instalação
-nova do Debian 13, a partir do pendrive de instalação oficial (sem modificar a ISO).
+Repositório **público**, sem nenhum dado pessoal — só a lógica para deixar uma instalação
+nova do Debian 13 configurada exatamente como a máquina pessoal do Adriano está hoje
+(pacotes, Claude Code, configs de sistema, GNOME, dotfiles), a partir do pendrive de
+instalação oficial (sem modificar a ISO).
 
 A configuração pessoal (memória, `settings.json`, pacotes) vive à parte, no repositório
 privado [`claude-code-setup`](https://github.com/profadriano240/claude-code-setup) —
@@ -26,18 +27,27 @@ este repositório aqui nunca tem acesso a ele além do que for passado via token
    `late_command`, que roda no fim, já dentro do sistema novo (via `in-target`).
 3. Você segue a instalação normalmente (particionamento, criação do seu usuário, etc.).
 4. Perto do fim, antes do primeiro reboot, aparece no terminal (tty1):
-   `Instalar o Claude Code agora? [S/n]` (20s de espera, padrão sim). Se aceitar:
-   - instala `git`/`curl`;
-   - se um `ccs_token` foi passado, clona o repositório privado `claude-code-setup` e
-     restaura `settings.json`, `known_marketplaces.json`, a memória de longo prazo e os
-     hooks de auto-sync — exatamente como o `restore.sh` faz manualmente hoje;
-   - instala o Claude Code (instalador oficial `curl -fsSL https://claude.ai/install.sh`)
-     para o usuário recém-criado.
+   `Instalar o Claude Code agora? [S/n]` (20s de espera, padrão sim). Se aceitar, e um
+   `ccs_token` foi passado:
+   - clona o repositório privado `claude-code-setup`;
+   - configura o repositório apt do VS Code e reinstala **todos** os pacotes de
+     `packages/apt-manual.txt` (mais `tlp`, que fica marcado como automático);
+   - restaura `system/zramswap` e `system/20auto-upgrades`, e habilita os serviços
+     (`tlp`, `unattended-upgrades`, `zramswap`);
+   - restaura os dotfiles (`.bashrc`, `.gitconfig`, `.profile`);
+   - agenda a restauração das configurações do GNOME (`dconf`) para o primeiro login
+     gráfico — não dá pra aplicar isso ainda dentro do `late_command` porque não existe
+     sessão gráfica/dbus num chroot; um item de autostart cuida disso uma única vez e
+     se autodestrói depois;
+   - instala o Claude Code (instalador oficial) e restaura `settings.json`,
+     `known_marketplaces.json`, a memória de longo prazo e os hooks de auto-sync.
 5. No primeiro login, `claude` → `/login` (a parte de autenticação continua manual, por
-   segurança).
+   segurança). Se você aceitou o prompt do GNOME/GDM, as configurações do desktop se
+   aplicam sozinhas nesse primeiro login.
 
 Sem `ccs_token`, o fluxo acima ainda funciona — só que instala apenas o binário do
-Claude Code, sem configuração pessoal (você faria o `restore.sh` manual depois).
+Claude Code, sem nenhuma configuração pessoal (pacotes, sistema, desktop) — você faria
+o `restore.sh` manual depois, do jeito que já existia antes.
 
 ## Gerando o `ccs_token` (leia antes de usar)
 
@@ -59,7 +69,18 @@ Por isso:
 3. **Revogue o token manualmente logo depois** (mesma tela do GitHub), mesmo com a
    expiração curta configurada.
 
+## Observações
+
+- A reinstalação de todos os pacotes de `packages/apt-manual.txt` pode demorar bastante
+  em hardware modesto — é um `late_command` "silencioso" (só aparece uma linha de log),
+  não trave achando que travou.
+- Precisa de rede funcionando no fim da instalação (mesma rede já usada para baixar
+  pacotes durante o netinst).
+- Não testado ainda num boot real — só validação de sintaxe dos scripts. Recomendado
+  testar numa VM antes de gravar num pendrive de verdade.
+
 ## Conteúdo
 
 - `preseed.cfg` — registra o `late_command`; não mexe em mais nada da instalação.
-- `late-command.sh` — roda dentro do sistema novo (via `in-target`) no fim da instalação.
+- `late-command.sh` — roda dentro do sistema novo (via `in-target`) no fim da instalação:
+  Claude Code + (com token) pacotes, configs de sistema, dotfiles e GNOME.

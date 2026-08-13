@@ -56,6 +56,63 @@ else
 fi
 unset token
 
+if [ "${have_private_repo:-0}" = "1" ]; then
+  log "Configurando repositorio do VS Code (necessario para o pacote 'code')..."
+  apt-get install -y -qq wget gpg > /dev/null 2>&1
+  wget -qO- https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor > /usr/share/keyrings/microsoft.gpg
+  cat > /etc/apt/sources.list.d/vscode.sources << 'VSCODE_EOF'
+Types: deb
+URIs: https://packages.microsoft.com/repos/code
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /usr/share/keyrings/microsoft.gpg
+VSCODE_EOF
+
+  log "Reinstalando pacotes de $repo_dir/packages/apt-manual.txt (pode demorar)..."
+  apt-get update -qq
+  # tlp costuma ficar marcado como "automatico" (dependencia), por isso nao
+  # aparece em apt-manual.txt - garantido explicitamente aqui.
+  apt-get install -y -qq tlp $(cat "$repo_dir/packages/apt-manual.txt") > /dev/null 2>&1 || \
+    log "Aviso: algum pacote pode ter falhado ao instalar; confira manualmente apos o login."
+
+  log "Restaurando configuracoes de sistema (zram, auto-upgrades)..."
+  [ -f "$repo_dir/system/zramswap" ] && cp "$repo_dir/system/zramswap" /etc/default/zramswap
+  [ -f "$repo_dir/system/20auto-upgrades" ] && cp "$repo_dir/system/20auto-upgrades" /etc/apt/apt.conf.d/20auto-upgrades
+  systemctl enable tlp unattended-upgrades zramswap.service > /dev/null 2>&1 || true
+
+  log "Restaurando dotfiles..."
+  [ -f "$repo_dir/dotfiles/bashrc" ] && cp "$repo_dir/dotfiles/bashrc" "$home_dir/.bashrc"
+  [ -f "$repo_dir/dotfiles/gitconfig" ] && cp "$repo_dir/dotfiles/gitconfig" "$home_dir/.gitconfig"
+  [ -f "$repo_dir/dotfiles/profile" ] && cp "$repo_dir/dotfiles/profile" "$home_dir/.profile"
+  chown "$username:$username" "$home_dir/.bashrc" "$home_dir/.gitconfig" "$home_dir/.profile" 2>/dev/null || true
+
+  if [ -f "$repo_dir/desktop/gnome-settings.dconf" ]; then
+    # dconf precisa de uma sessao grafica (dbus) que nao existe no late_command
+    # (chroot sem sessao) - por isso fica agendado para rodar uma unica vez no
+    # primeiro login grafico, via autostart, e se autodestroi depois.
+    log "Agendando restauracao das configuracoes do GNOME para o primeiro login..."
+    mkdir -p "$home_dir/.config/claude-code-setup" "$home_dir/.config/autostart"
+    cp "$repo_dir/desktop/gnome-settings.dconf" "$home_dir/.config/claude-code-setup/gnome-settings.dconf"
+    cat > "$home_dir/.config/claude-code-setup/apply-dconf.sh" << 'DCONF_EOF'
+#!/bin/sh
+dconf load / < "$HOME/.config/claude-code-setup/gnome-settings.dconf"
+rm -f "$HOME/.config/autostart/claude-code-setup-dconf.desktop"
+rm -rf "$HOME/.config/claude-code-setup"
+DCONF_EOF
+    chmod +x "$home_dir/.config/claude-code-setup/apply-dconf.sh"
+    cat > "$home_dir/.config/autostart/claude-code-setup-dconf.desktop" << 'DESKTOP_EOF'
+[Desktop Entry]
+Type=Application
+Exec=sh -c "$HOME/.config/claude-code-setup/apply-dconf.sh"
+X-GNOME-Autostart-enabled=true
+Name=Restaurar configuracoes do GNOME (roda uma vez so)
+NoDisplay=true
+DESKTOP_EOF
+    chown -R "$username:$username" "$home_dir/.config/claude-code-setup" "$home_dir/.config/autostart"
+  fi
+fi
+
 log "Instalando o Claude Code (binario oficial) para $username..."
 su - "$username" -c 'curl -fsSL https://claude.ai/install.sh | bash' > /dev/null 2>&1 || \
   log "Aviso: instalador do Claude Code retornou erro; verifique manualmente apos o login."
