@@ -31,7 +31,8 @@ este repositório aqui nunca tem acesso a ele além do que for passado via token
    `ccs_token` foi passado:
    - clona o repositório privado `claude-code-setup`;
    - configura o repositório apt do VS Code e reinstala **todos** os pacotes de
-     `packages/apt-manual.txt` (mais `tlp`, que fica marcado como automático);
+     `packages/apt-manual.txt` (mais `tlp` e `alsa-utils`, que ficam marcados como
+     automáticos);
    - restaura `system/zramswap` e `system/20auto-upgrades`, e habilita os serviços
      (`tlp`, `unattended-upgrades`, `zramswap`);
    - restaura os dotfiles (`.bashrc`, `.gitconfig`, `.profile`);
@@ -40,7 +41,11 @@ este repositório aqui nunca tem acesso a ele além do que for passado via token
      sessão gráfica/dbus num chroot; um item de autostart cuida disso uma única vez e
      se autodestrói depois;
    - instala o Claude Code (instalador oficial) e restaura `settings.json`,
-     `known_marketplaces.json`, a memória de longo prazo e os hooks de auto-sync.
+     `known_marketplaces.json`, a memória de longo prazo e todos os hooks (inclusive o
+     de auto-sync e o de leitura de respostas em voz alta);
+   - reinstala os pacotes pipx de `packages/pipx-list.txt` (ex.: `piper-tts`) e baixa o
+     modelo de voz pt_BR, deixando a leitura de respostas em voz alta já funcionando no
+     primeiro login.
 5. No primeiro login, `claude` → `/login` (a parte de autenticação continua manual, por
    segurança). Se você aceitou o prompt do GNOME/GDM, as configurações do desktop se
    aplicam sozinhas nesse primeiro login.

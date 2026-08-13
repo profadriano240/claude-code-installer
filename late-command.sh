@@ -71,9 +71,10 @@ VSCODE_EOF
 
   log "Reinstalando pacotes de $repo_dir/packages/apt-manual.txt (pode demorar)..."
   apt-get update -qq
-  # tlp costuma ficar marcado como "automatico" (dependencia), por isso nao
-  # aparece em apt-manual.txt - garantido explicitamente aqui.
-  apt-get install -y -qq tlp $(cat "$repo_dir/packages/apt-manual.txt") > /dev/null 2>&1 || \
+  # tlp e alsa-utils costumam ficar marcados como "automatico" (dependencia),
+  # por isso nao aparecem em apt-manual.txt - garantidos explicitamente aqui.
+  # alsa-utils (aplay) e necessario para o hook de leitura de respostas em voz alta.
+  apt-get install -y -qq tlp alsa-utils $(cat "$repo_dir/packages/apt-manual.txt") > /dev/null 2>&1 || \
     log "Aviso: algum pacote pode ter falhado ao instalar; confira manualmente apos o login."
 
   log "Restaurando configuracoes de sistema (zram, auto-upgrades)..."
@@ -129,6 +130,18 @@ if [ "${have_private_repo:-0}" = "1" ]; then
     cp '$repo_dir'/hooks/*.sh ~/.claude/hooks/
     chmod +x ~/.claude/hooks/*.sh
   " || log "Aviso: falha ao restaurar parte da config pessoal; confira manualmente."
+
+  if [ -s "$repo_dir/packages/pipx-list.txt" ]; then
+    log "Reinstalando pacotes pipx (ex.: piper-tts, para leitura de respostas em voz alta)..."
+    su - "$username" -c "
+      while read -r pkg; do [ -n \"\$pkg\" ] && pipx install \"\$pkg\"; done < '$repo_dir/packages/pipx-list.txt'
+      mkdir -p ~/.local/share/piper-voices
+      venv=~/.local/share/pipx/venvs/piper-tts
+      if [ -x \"\$venv/bin/python\" ]; then
+        \"\$venv/bin/python\" -m piper.download_voices --download-dir ~/.local/share/piper-voices pt_BR-faber-medium
+      fi
+    " > /dev/null 2>&1 || log "Aviso: falha ao reinstalar pacotes pipx / baixar voz do Piper; confira manualmente."
+  fi
 fi
 
 # --- limpeza best-effort: nao deixar o token em logs copiados para o disco ---
